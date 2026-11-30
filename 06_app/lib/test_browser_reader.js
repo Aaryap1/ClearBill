@@ -20,6 +20,7 @@ const srv = http.createServer((q, r) => { if (q.url.split('?')[0] === '/') { r.w
 
 // Installed before the app's own script runs.
 const STUB = `
+  window.__CB_TEST_SKIP_COVER = true; // R33: older reading tests skip the covering step; the R33 tests turn it back on
   window.__calls = []; window.__dataLens = []; window.__cfgDelay = 0; window.__mode = 'ok'; window.__delay = 0;
   const realFetch = window.fetch; const wait = ms => new Promise(r => setTimeout(r, ms));
   const GOOD = JSON.stringify({ is_hospital_bill: true, header: {}, line_items: [{ item: 'BED CHARGES', quantity: 1, rate: 100, total: 100 }] });
@@ -28,7 +29,7 @@ const STUB = `
     if (u.includes('api/config')) { await wait(window.__cfgDelay); let rd = 'ok', rl = null; try { rd = localStorage.getItem('__test_reader') || 'ok'; rl = localStorage.getItem('__test_readsleft'); } catch (e) {} return new Response(JSON.stringify({ proxy: true, reader: rd, ...(rl != null ? { readsLeft: Number(rl) } : {}) }), { status: 200 }); }
     if (u.includes('api/impact')) { let b = '{"enabled":false}'; try { b = localStorage.getItem('__test_impact') || b; } catch (e) {} return new Response(b, { status: 200 }); }
     if (u.includes('api/read-reply')) { // R24: photo 1 is the insurer's letter, photo 2 is not a letter
-      window.__replyCalls = (window.__replyCalls || 0) + 1;
+      window.__replyCalls = (window.__replyCalls || 0) + 1; window.__lastReplyData = o && o.body ? JSON.parse(o.body).data : null;
       if (window.__mode === 'broken') return new Response(JSON.stringify({ error: 'broken' }), { status: 502 });
       return new Response(JSON.stringify(window.__replyCalls % 2 ? { is_insurer_letter: true, text: 'We regret that the deduction of Rs. 5,962 stands as per policy terms.', letter_date: '2 October 2026', reference: 'GRV-88' } : { is_insurer_letter: false, text: '', letter_date: null, reference: null }), { status: 200 });
     }
@@ -36,10 +37,12 @@ const STUB = `
       const b = o && o.body ? JSON.parse(o.body) : null;
       window.__calls.push(b ? b.mime_type : '?');
       window.__dataLens.push(b ? b.data.length : 0); // base64 length actually sent — used by the downscale tests
+      window.__lastData = b ? b.data : null; // R33: the exact image sent, to check what was covered
       if (window.__delay) await wait(window.__delay);
       if (window.__mode === 'hang') return new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
       if (window.__mode === '504') return new Response(JSON.stringify({ error: 'timeout' }), { status: 504 });
       if (window.__mode === 'broken') return new Response(JSON.stringify({ error: 'broken' }), { status: 502 });
+      if (window.__mode === 'pii') return new Response(JSON.stringify({ is_hospital_bill: true, header: { patient_name: 'Ravi Kumar', patient_uhid: 'UH-4471', patient_address: '12 MG Road, Pune', patient_age: '41', insurance_info: 'Policy P-77', gross_amount: 100 }, line_items: [{ item: 'BED CHARGES', quantity: 1, rate: 100, total: 100 }] }), { status: 200 });
       if (window.__mode === 'backup') return new Response(JSON.stringify({ is_hospital_bill: true, header: { gross_amount: 500 }, line_items: [{ item: 'BED CHARGES', quantity: 1, rate: 100, total: 100 }, { item: 'GLOVES EXAMINATION', quantity: 1, rate: 50, total: 50 }] }), { status: 200, headers: { 'X-ClearBill-Reader': 'backup' } });
       // Each photo reads as a different page (two identical pages are now read once, R15);
       // __mode 'same' returns the identical page every time, to test exactly that.
@@ -147,7 +150,7 @@ const STUB = `
     txt = await showReport([{ item: 'Drug eluting stent', quantity: 1, rate: 39000, total: 39000 }]);
     ok(/1 implant line compared; none above the ceiling/.test(txt), 'a stent priced at its ceiling says it was compared and is not above it');
     txt = await showReport([{ item: 'TKR SET Femoral component + Tibial component + Insert', quantity: 1, rate: 85000, total: 85000 }]);
-    ok(/looked like a set, package or procedure charge/.test(txt) && !/above the NPPA ceiling plus GST/.test(txt), 'a knee set is not flagged and the report says it was not compared');
+    ok((Date.now() > Date.parse('2026-11-15T23:59:59+05:30') ? /knee-implant line was not compared/.test(txt) : /looked like a set, package or procedure charge/.test(txt)) && !/above the NPPA ceiling plus GST/.test(txt), 'a knee set is not flagged and the report says it was not compared (after 15 Nov 2026, because the knee ceilings the app holds have expired)');
     txt = await showReport([{ item: 'बेड शुल्क', quantity: 1, total: 100 }, { item: 'Bed', quantity: 1, total: 5 }]);
     ok(/1 line is not written in English/.test(txt), 'a line written only in Hindi is reported as not checked');
     txt = await showReport([{ item: 'Television charges', quantity: 1, total: 300 }]);
@@ -241,7 +244,7 @@ const STUB = `
     { const t = await showReport([{ item: 'TKR SET Femoral component + Tibial component + Insert', quantity: 1, rate: 85000, total: 85000 }]); ok(/An implant line was found but not compared/.test(t) && !/No stent or knee-implant line found/.test(t), 'a knee set is "found but not compared", no longer "no implant line found"'); }
     const lead = await ev(`return document.getElementById('billLead').textContent`);
     ok(/on its free plan, Google may use what is sent to improve its products and people may read it; on a paid plan it does not/.test(lead), 'the upload notice says what Google\'s free and paid plans do with a photo');
-    ok(/cover or crop your name, address and ID numbers/.test(lead) && /list them as missing/.test(lead), 'it says the personal details can be covered, and what that does to the completeness check');
+    ok(/you cover your name, address, phone, ID and policy numbers on the photo itself/.test(lead) && /only that covered copy leaves your phone/.test(lead) && /never asks the model for them/.test(lead), 'it says personal details are covered on the photo before anything is sent, and never asked of the model (R33)');
     await ev(`setLang('hi');`); ok(/मुफ़्त योजना/.test(await ev(`return document.getElementById('billLead').textContent`)), 'the notice is in Hindi too');
     await ev(`setLang('en');`);
 
@@ -1021,7 +1024,7 @@ const STUB = `
     await ev(`setLang('hi');`); await sleep(150);
     ok(await ev(`return document.getElementById('cutsHead').textContent==='आपकी बीमा कंपनी की कटौतियों की सूची (वैकल्पिक)' && /^2 कटौती, कुल ₹/.test(document.querySelector('#cutsOut .rrbig').textContent)`), 'in Hindi');
     await send('Page.reload'); await sleep(1300);
-    ok(await ev(`return typeof rjRender==='function' && /^R32/.test(APP_VERSION) && !!document.querySelector('#cutsOut .rrbig')`), 'with a saved list, a reload loads the whole page (a start-up error once stopped it) and shows the list');
+    ok(await ev(`return typeof rjRender==='function' && !!document.querySelector('#cutsOut .rrbig')`), 'with a saved list, a reload loads the whole page (a start-up error once stopped it) and shows the list');
     await ev(`setLang('mr');`); await sleep(150);
     ok(await ev(`return document.getElementById('pbHead').textContent==='फोटो नाही? बिलाच्या ओळी पेस्ट करा'`), 'in Marathi');
     await ev(`setLang('en'); document.getElementById('cuts_text').value='Thank you for your claim.'; document.getElementById('cutsReadBtn').click();`); await sleep(150);
@@ -1034,7 +1037,53 @@ const STUB = `
     ok(/These rows come from text you pasted/.test(pb.note) && /IRDAI's List I/.test(pb.rep) && /Bill reconciles/.test(pb.rep), 'the report says the rows were pasted, finds the List I item, and checks the total against the printed gross');
     await ev(`document.getElementById('pb_text').value='Patient name: A'; document.getElementById('pbBtn').click();`); await sleep(150);
     ok(/No lines with amounts were found/.test(await status()), 'text with no amounts says so');
-    ok(await ev(`return /^R32/.test(APP_VERSION)`), 'the version is R32');
+
+    console.log('== R33: personal details are covered before a photo leaves the phone');
+    await fresh(); await ev(`setLang('en'); window.__CB_TEST_SKIP_COVER=false; switchTab('findings'); addFiles([await __mkImg(1200,1600,'c1.jpg',41)]);`); await sleep(300);
+    await ev(`document.getElementById('checkPhotosBtn').click();`); await sleep(700);
+    const cv1 = await ev(`const d=document.getElementById('coverDlg'); return {open:d.open, title:document.getElementById('coverTitle').textContent, help:document.getElementById('coverHelp').textContent, prev:document.getElementById('coverPreview').textContent, calls:window.__calls.length, ok:document.getElementById('coverOkBtn').textContent}`);
+    ok(cv1.open && cv1.title === 'Cover your private details' && /policy number/.test(cv1.help) && cv1.calls === 0, 'tapping Check first opens "Cover your private details"; nothing has been sent yet');
+    ok(/only this covered copy leaves your phone/.test(cv1.prev) && /free plan/.test(cv1.prev) && cv1.ok === 'Send to be read', 'it says this is exactly what Google will see, and what its free plan allows');
+    await ev(`document.getElementById('coverTopBtn').click();`); await sleep(100);
+    ok(/^1 box drawn\.$/.test(await ev(`return document.getElementById('coverCount').textContent`)), '"Cover the top section" draws a box over the top of the bill');
+    await ev(`document.getElementById('coverOkBtn').click();`); await sleep(1200);
+    const px = await ev(`const im=new Image(); im.src='data:image/jpeg;base64,'+window.__lastData; await im.decode(); const c=document.createElement('canvas'); c.width=im.width; c.height=im.height; const x=c.getContext('2d'); x.drawImage(im,0,0);
+      const lum=(fx,fy)=>{ const d=x.getImageData(Math.floor(im.width*fx),Math.floor(im.height*fy),1,1).data; return (d[0]+d[1]+d[2])/3; }; return {calls:window.__calls.length, top:lum(0.5,0.05), top2:lum(0.1,0.2), body:lum(0.5,0.7), open:document.getElementById('coverDlg').open}`);
+    ok(px.calls === 1 && !px.open, 'Send closes the step and sends one photo');
+    ok(px.top < 40 && px.top2 < 40 && px.body > 200, 'the photo actually sent is black where it was covered and untouched below: the box is painted into the copy, not laid over it (top ' + Math.round(px.top) + ', body ' + Math.round(px.body) + ')');
+    await ev(`document.getElementById('checkPhotosBtn').click();`); await sleep(600);
+    ok(/^1 box drawn\.$/.test(await ev(`return document.getElementById('coverCount').textContent`)), 'reading the same photo again remembers its box: a retry needs only "Send"');
+    await ev(`document.getElementById('coverCancelBtn').click();`); await sleep(300);
+    ok(await ev(`return !document.getElementById('coverDlg').open && window.__calls.length===1 && document.getElementById('status').textContent==='Nothing was sent.'`), 'Cancel sends nothing and says so');
+    await fresh(); await ev(`setLang('en'); window.__CB_TEST_SKIP_COVER=false; switchTab('findings'); addFiles([__mk('u.jpg','image/jpeg',43)]); document.getElementById('checkPhotosBtn').click();`); await sleep(600);
+    const un = await ev(`return {cv:document.getElementById('coverCanvas').classList.contains('hide'), msg:document.getElementById('coverNoPrev').textContent, top:document.getElementById('coverTopBtn').disabled, ok:document.getElementById('coverOkBtn').textContent, calls:window.__calls.length}`);
+    ok(un.cv && /can't be shown on this device, so nothing can be covered/.test(un.msg) && un.top && un.ok === 'Send it as it is' && un.calls === 0, 'a photo this device cannot show says it cannot be covered, and is sent only if the user chooses "Send it as it is"');
+    await ev(`document.getElementById('coverOkBtn').click();`); await sleep(600);
+    ok(await ev(`return window.__calls.length===1`), '... which sends it');
+    await fresh(); await ev(`setLang('en'); window.__CB_TEST_SKIP_COVER=false; switchTab('letter'); _replyOpened=true; renderLetterTab(); document.getElementById('replyCard').open=true; rpReadPhotos([await __mkImg(800,1000,'r.jpg',44)]);`); await sleep(600);
+    ok(await ev(`return document.getElementById('coverDlg').open && /claim number/.test(document.getElementById('coverHelp').textContent) && !window.__replyCalls`), "a photo of the insurer's reply is covered the same way (name, policy and claim numbers) before it is sent");
+    await ev(`document.getElementById('coverTopBtn').click(); document.getElementById('coverOkBtn').click();`); await sleep(900);
+    ok(await ev(`return window.__replyCalls===1 && !!window.__lastReplyData`), '... and then only the covered copy is sent');
+
+    console.log('== R33: the model is never asked for personal details, and what it returns is dropped');
+    await fresh(); await ev(`setLang('en'); window.__mode='pii'; switchTab('findings'); addFiles([__mk('p.jpg','image/jpeg',45)]); document.getElementById('checkPhotosBtn').click();`); await sleep(700);
+    const pi = await ev(`const H=window.__lastExtraction.header; return {keys:Object.keys(H).join(','), rep:document.getElementById('report').textContent}`);
+    ok(!/patient_name|patient_uhid|patient_address|patient_age|insurance_info/.test(pi.keys) && !/Ravi Kumar|UH-4471|MG Road|P-77/.test(pi.rep), 'a model that returns the name, UHID, address, age and policy anyway: all are dropped as soon as the page is read, and none is shown');
+    ok(/blacked out for privacy/.test(pi.rep), 'the bill-standard check says those fields were held back for privacy (not assessed), not that the hospital left them out');
+    await ev(`const n=document.getElementById('ld_name'); n.value='Asha Rao'; n.dispatchEvent(new Event('input',{bubbles:true})); switchTab('letter'); document.getElementById('genLetterTab').click();`); await sleep(300);
+    ok(await ev(`const t=document.querySelector('.letter').innerText; return /The patient was hospitalised/.test(t) && !/Ravi Kumar/.test(t)`), 'the letter never takes a name from the bill; the sender is who the user typed');
+    ok(await ev(`return !/patient_name|patient_uhid|patient_address|insurance_info/.test(EXTRACT_PROMPT) && /do not copy any detail that identifies the patient/.test(EXTRACT_PROMPT)`), 'the instructions sent with each photo no longer ask for any of them, and say not to copy them');
+
+    console.log('== R33: My Bills keeps no personal details by default; "What leaves your phone"');
+    const sp = await ev(`const D={name:'Asha Rao',address:'4 Lake Road, Pune',contact:'9876543210',policy:'P-77',claim:'CL-555'}; const L=['Asha Rao','4 Lake Road, Pune','1 October 2026','','To: The Grievance Redressal Officer','','Subject: Request - Claim no. CL-555','','Body text.','','Yours faithfully,','Asha Rao  -  Policy no. P-77  -  9876543210'].join(String.fromCharCode(10)); const t=stripPersonal(L,D);
+      return {checked:document.getElementById('saveNoPersonal').checked, leak:/Asha|Lake Road|9876|P-77|CL-555/.test(t), keeps:t.includes('Body text.'+String.fromCharCode(10,10)+'Yours faithfully,') && t.includes('To: The Grievance Redressal Officer'), sub:t.split(String.fromCharCode(10)).includes('Subject: Request')}`);
+    ok(sp.checked && !sp.leak && sp.keeps && sp.sub, 'saving to My Bills leaves the name, address, phone, policy and claim numbers out by default; the rest of the letter, blank lines included, is kept');
+    const lv = await ev(`switchTab('about'); return {h:document.getElementById('leavesHead').textContent, n:document.querySelectorAll('#leavesList li').length, gap:document.getElementById('leavesGap').textContent}`);
+    ok(lv.h === 'What leaves your phone' && lv.n === 4 && /medicine names can hint at an illness/.test(lv.gap) && /no AI is involved/.test(lv.gap), 'About says what leaves the phone, and plainly what covering cannot hide');
+    await ev(`setLang('hi');`); await sleep(150);
+    ok(await ev(`return document.getElementById('leavesHead').textContent==='आपके फ़ोन से क्या बाहर जाता है' && /सहेजी गई कॉपी/.test(document.getElementById('saveNoPersonalTxt').textContent)`), 'in Hindi');
+    await ev(`setLang('mr');`); await sleep(150);
+    ok(await ev(`return document.getElementById('leavesHead').textContent==='तुमच्या फोनबाहेर काय जातं' && /^R33/.test(APP_VERSION)`), 'in Marathi; the version is R33');
 
     console.log('== R22: grievance officer, documents and delay lines');
     await fresh(); await ev(`setLang('en'); document.getElementById('egBtn').click();`); await sleep(500);

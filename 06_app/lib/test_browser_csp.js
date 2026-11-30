@@ -83,8 +83,11 @@ const GSI_STAND_IN = `window.google = { accounts: { id: { initialize(o) { window
       const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); addFiles([new File([blob], 'page1.jpg', { type: 'image/jpeg', lastModified: 7 })]);`);
     await sleep(400);
     ok(await ev(`return [...document.querySelectorAll('img')].some(i => i.src.startsWith('blob:') && i.complete && i.naturalWidth > 0)`), 'the photo thumbnail (a blob: image) is shown');
-    await ev(`document.getElementById('checkPhotosBtn').click();`); await sleep(2500);
-    ok(/GLOVES/i.test(await ev(`return document.getElementById('report').textContent`)), 'the photo is resized, sent to the server, read and reported');
+    await ev(`document.getElementById('checkPhotosBtn').click();`); await sleep(800);
+    // R33: the photo is covered first, in a dialog, on a canvas, under the same policy.
+    ok(await ev(`return document.getElementById('coverDlg').open`), 'before anything is sent, the "cover your private details" step opens');
+    await ev(`document.getElementById('coverTopBtn').click(); document.getElementById('coverOkBtn').click();`); await sleep(2500);
+    ok(/GLOVES/i.test(await ev(`return document.getElementById('report').textContent`)), 'the photo is resized, covered, sent to the server, read and reported');
     const v = await violations();
     ok(v.length === 0, 'no CSP violation anywhere in all of that', JSON.stringify(v).slice(0, 300));
     ok(errs.length === 0, 'no page errors', errs.join(' | ').slice(0, 300));

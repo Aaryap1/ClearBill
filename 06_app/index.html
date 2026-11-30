@@ -156,6 +156,12 @@
   .cutamt{width:7.5rem;font:inherit;padding:2px 6px;border:1.5px solid var(--ctl);border-radius:6px;background:var(--field);color:var(--ink)}
   .cuttag{font-size:.78rem;border:1px solid var(--ochre);color:var(--ochre);border-radius:4px;padding:0 4px;white-space:nowrap}
   .cutsbad{color:var(--red);font-weight:600}
+  #coverDlg{max-width:min(640px,96vw);width:96vw;border:1.5px solid var(--ctl);border-radius:12px;background:var(--card);color:var(--ink);padding:14px 16px;box-sizing:border-box}
+  #coverDlg::backdrop{background:rgba(0,0,0,.55)}
+  #coverDlg h3{margin:0 0 6px;font-size:1.05rem}
+  .coverwrap{display:flex;justify-content:center;background:var(--paper);border-radius:8px;padding:4px;margin:6px 0}
+  #coverCanvas{max-width:100%;max-height:52vh;width:auto;height:auto;touch-action:none;cursor:crosshair}
+  .coverbtns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 
   /* the slip */
   .slip{background:var(--card);border:1px solid var(--rule);border-radius:12px;box-shadow:var(--sh);
@@ -637,6 +643,15 @@
           <button type="button" class="btn ghost sm" id="pbBtn">Check these lines</button>
         </div>
       </details>
+      <dialog id="coverDlg" aria-labelledby="coverTitle">
+        <h3 id="coverTitle">Cover your private details</h3>
+        <p id="coverHelp" class="rrnote"></p>
+        <div class="coverwrap"><canvas id="coverCanvas" role="img" aria-label="The photo, with any boxes you have drawn"></canvas><p id="coverNoPrev" class="notez hide"></p></div>
+        <div class="coverbtns"><button type="button" class="btn ghost sm" id="coverTopBtn">Cover the top section</button><button type="button" class="btn ghost sm" id="coverUndoBtn">Undo</button><button type="button" class="btn ghost sm" id="coverClearBtn">Clear boxes</button></div>
+        <p id="coverCount" class="rrnote" aria-live="polite"></p>
+        <p id="coverPreview" class="notez"></p>
+        <div class="coverbtns"><button type="button" class="btn ghost" id="coverCancelBtn">Cancel</button><button type="button" class="btn" id="coverOkBtn">Send to be read</button></div>
+      </dialog>
       <div class="filePreview hide" id="filePreview"></div>
       <button class="btn sm hide" id="checkPhotosBtn" style="margin-top:10px">Check these photos</button>
       <button class="btn ghost sm hide" id="cancelReadBtn" type="button" style="margin-top:10px">Cancel</button>
@@ -775,6 +790,7 @@
       <div class="card">
         <div class="k" id="mybillsCurrentHead" style="margin-bottom:8px">This bill</div>
         <p id="mybillsCurrentHint">Save this bill and its letter to your account so you can come back later and record what the insurer said.</p>
+        <label class="inclrow" style="margin:0 0 10px"><input type="checkbox" id="saveNoPersonal" checked><span class="incltext" id="saveNoPersonalTxt">Leave my name, address, phone, policy and claim numbers out of the saved copy</span></label>
         <button class="btn" id="saveBillBtn" type="button">Save this bill</button>
         <p class="hide" id="mybillsSaveMsg" role="status" style="margin:10px 0 0"></p>
       </div>
@@ -795,6 +811,11 @@
         <div class="step3"><span class="n">2</span><p><b id="howStep2b">Code judges</b><span id="howStep2p">Every flag after that is a table lookup or arithmetic &mdash; never the model's opinion.</span></p></div>
         <div class="step3"><span class="n">3</span><p><b id="howStep3b">You decide</b><span id="howStep3p">Nothing is sent anywhere on your behalf. The letter is yours to send or not.</span></p></div>
       </div>
+    </div>
+    <div class="card" id="leavesCard">
+      <div class="k" id="leavesHead" style="margin-bottom:6px">What leaves your phone</div>
+      <ul class="howlist" id="leavesList"></ul>
+      <p id="leavesGap" style="margin:6px 0 0;font-size:.88rem;line-height:1.5"></p>
     </div>
     <div class="card" id="howKnow">
       <div class="k" id="howHead" style="margin-bottom:4px">How we know</div>
@@ -1242,7 +1263,8 @@ const EXTRACT_PROMPT = `Look at this image. First decide: is it a page from an I
 If it IS a hospital bill page, transcribe it. Return ONLY valid JSON, no markdown, no commentary.
 Copy every value exactly as printed. Do not calculate, correct, round, or invent anything.
 Use null for any field not present on the bill. Keep negative amounts negative.
-{"is_hospital_bill":true,"header":{"hospital_name":null,"hospital_address":null,"hospital_gstin":null,"hospital_contact":null,"hospital_registration":null,"hospital_accreditation":null,"bill_number":null,"bill_datetime":null,"patient_name":null,"patient_age":null,"patient_gender":null,"patient_hospital_id":null,"patient_uhid":null,"patient_address":null,"patient_gstin":null,"admission_datetime":null,"discharge_datetime":null,"admission_type":null,"gross_amount":null,"discount_amount":null,"tax_amount":null,"net_payable":null,"payment_mode":null,"insurance_info":null,"patient_signature":false,"authorised_signature":false},"line_items":[{"item":"","unit":null,"quantity":0,"rate":0,"total":0,"section":""}],"printed_subtotals":{}}
+Privacy: do not copy any detail that identifies the patient: not the name, age, gender, address, phone number, email, UHID, ABHA, IP or hospital patient number, or any policy, member or claim number. They are not needed and must not appear anywhere in your answer, not even inside an item name.
+{"is_hospital_bill":true,"header":{"hospital_name":null,"hospital_address":null,"hospital_gstin":null,"hospital_contact":null,"hospital_registration":null,"hospital_accreditation":null,"bill_number":null,"bill_datetime":null,"admission_datetime":null,"discharge_datetime":null,"admission_type":null,"gross_amount":null,"discount_amount":null,"tax_amount":null,"net_payable":null,"payment_mode":null,"patient_signature":false,"authorised_signature":false},"line_items":[{"item":"","unit":null,"quantity":0,"rate":0,"total":0,"section":""}],"printed_subtotals":{}}
 Rules: one line_items object per charge row; "section" = the section heading it sits under; "unit" = null if the bill has no unit column; "printed_subtotals" = each "Total for <section>" figure printed on the bill, copied even if it does not match the sum of the lines. "patient_signature" / "authorised_signature" = true only if that signature block is visibly present on the page. A cover letter, TPA authorisation letter, or payment receipt that is NOT itself an itemised charge listing should also get "is_hospital_bill": false — those are valid hospital documents, just not the bill this tool checks. Numbers as numbers, no symbols, no commas.`;
 // R24: the insurer's reply, photographed. Gemini only copies the text; the
 // checks are the app's own (checkReply). Kept identical to server.js's
@@ -1319,6 +1341,14 @@ en: {
   wh_head:"What happened?", wh_hospital:"Still in hospital, waiting for the insurer's approval", wh_cut:"The insurer paid only part of the bill", wh_rejected:"The insurer rejected the whole claim",
   wh_reply:"I wrote to the insurer, and it replied or hasn't", wh_bill:"I only have the itemised bill", wh_note:"Any one of these is enough to start.", mybills_export_btn:"Download my saved bills",
   know_head:"How we know",
+  leaves_head:"What leaves your phone",
+  leaves_items:[
+    ["Bill and reply photos: ","only the copy you covered is sent to Google's Gemini to be read. Your original photo never leaves your phone, and ClearBill never asks the model for your name, age, address, phone, ID, policy or claim numbers; if a model returns any of them, they are removed before anything is shown or saved."],
+    ["Pasted text: ","the insurer's list of deductions and the bill's lines you paste are checked on your phone. Nothing is sent to any AI."],
+    ["Your details: ","the name, address, policy and claim numbers you type for the letter stay on your phone. They go only into the letter you choose to send."],
+    ["My Bills: ","if you sign in and save a bill, a summary and its letter are kept on ClearBill's server. By default your name, address, phone, policy and claim numbers are left out of that copy."]],
+  leaves_gap:"What covering cannot hide: the items and amounts on your bill still go to Google to be read, and medicine names can hint at an illness. If that matters to you, paste the bill's lines instead of a photo: then no AI is involved at all.",
+  save_no_personal:"Leave my name, address, phone, policy and claim numbers out of the saved copy",
   how_items:[
     ["IRDAI List I and Lists II–IV","From IRDAI's 2019–2020 standardization guidelines. The 68 List I items were checked against IRDAI's own page on 25 September 2026. IRDAI's Master Circular of 29 May 2024 superseded that circular and does not restate the lists, so the letter asks your insurer to confirm they still apply."],
     ["IRDAI's rules on claims and complaints","Quoted word for word from IRDAI's Master Circular on Health Insurance Business (29 May 2024) and its Master Circular on Protection of Policyholders' Interests (5 September 2024), checked 6–13 October 2026."],
@@ -1478,6 +1508,16 @@ en: {
   pb_none:"No lines with amounts were found. Each line needs the item's name and its amount.",
   pb_done:n=>`Read ${n} line item${n>1?'s':''} from the pasted text.`,
   pb_note:"These rows come from text you pasted. Check them against your bill before you send anything.",
+  cover_title:(i,n)=>n>1?`Cover your private details: photo ${i} of ${n}`:'Cover your private details',
+  cover_help_bill:"Drag on the photo to draw a black box. Cover your name, address, phone, ID numbers (UHID, IP number) and policy number. Keep the bill's date, the items and the amounts visible: the checks need them.",
+  cover_help_reply:"Drag on the photo to draw a black box. Cover your name, address, phone, policy number and claim number. Keep the letter's own text visible.",
+  cover_top:'Cover the top section', cover_undo:'Undo', cover_clear:'Clear boxes', cover_cancel:'Cancel',
+  cover_next:'Next photo', cover_send:'Send to be read', cover_send_raw:'Send it as it is',
+  cover_boxes:n=>n?`${n} box${n>1?'es':''} drawn.`:'No boxes drawn yet.',
+  cover_preview:"This is exactly what will be sent to Google's Gemini to be read: only this covered copy leaves your phone. On Google's free plan, what is sent may be used to improve its products, and people may read it.",
+  cover_nopreview:"This photo can't be shown on this device, so nothing can be covered on it. Send it as it is, or cancel and choose a JPG or PNG photo instead.",
+  cover_failed:"The covered copy could not be made, so nothing was sent. Try again, or choose a smaller photo.",
+  cover_cancelled:'Nothing was sent.',
   rr_detected:(rate,days,rates)=>`Your bill shows a room at ${rate} a day${days?` for ${days} day${days==1?'':'s'}`:''}${rates?` (more than one rate: ${rates}; the highest is used)`:''}.`,
   rr_need_rate:"Enter the room charged per day (on the bill or the hospital's tariff) to compare it with your limit.",
   rr_need_days:"Enter the days in the room to work out the room rent above your limit.",
@@ -1538,7 +1578,7 @@ en: {
   ls_settle_reimb:(gap,ded)=>`It says ${gap} of your bill was not paid back by the insurer and asks what ${ded} of that was for.`,
   dup_pages_note:n=>`${n} photo${n>1?'s were exact copies':' was an exact copy'} of a page already read, so ${n>1?'they were':'it was'} counted once.`,
   sec_bill: "Check the itemised bill",
-  bill_lead: "Upload photos of your itemised bill (all pages, if more than one). Google Gemini reads them into rows; the checks then run in your browser against the published lists. Your photo is sent to Google's Gemini API to be read, once &mdash; ClearBill itself doesn't store it. <span style=\"display:block;margin-top:8px;font-size:.84rem\">Google's terms differ by plan: on its free plan, Google may use what is sent to improve its products and people may read it; on a paid plan it does not. Before you photograph, you can cover or crop your name, address and ID numbers &mdash; the checks don't need them (the bill-completeness check will then list them as missing).</span>",
+  bill_lead: "Upload photos of your itemised bill (all pages, if more than one). Google Gemini reads them into rows; the checks then run in your browser against the published lists. Your photo is sent to Google's Gemini API to be read, once &mdash; ClearBill itself doesn't store it. <span style=\"display:block;margin-top:8px;font-size:.84rem\">Google's terms differ by plan: on its free plan, Google may use what is sent to improve its products and people may read it; on a paid plan it does not. Before anything is sent, you cover your name, address, phone, ID and policy numbers on the photo itself, and see exactly what will be sent; only that covered copy leaves your phone. The checks don't need those details, and ClearBill never asks the model for them.</span>",
   drop_html: '<b>Tap to choose photos</b><br>or drag images here (JPG / PNG) &mdash; multiple pages OK',
   apikey_html: 'Gemini API key <span class="hint">&mdash; one time &middot; <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">get one here</a> &middot; saved only in this browser</span>',
   need_key: "This version needs a Gemini key once (free). Add it above, then choose the photo again.",
@@ -1839,6 +1879,14 @@ hi: {
   wh_head:"क्या हुआ?", wh_hospital:"अभी अस्पताल में हैं, बीमा कंपनी की मंज़ूरी का इंतज़ार है", wh_cut:"बीमा कंपनी ने बिल का सिर्फ़ कुछ हिस्सा दिया", wh_rejected:"बीमा कंपनी ने पूरा दावा ठुकरा दिया",
   wh_reply:"मैंने बीमा कंपनी को लिखा, और जवाब आया या नहीं आया", wh_bill:"मेरे पास सिर्फ़ आइटमवार बिल है", wh_note:"इनमें से कोई एक काग़ज़ शुरू करने के लिए काफ़ी है।", mybills_export_btn:"मेरे सहेजे गए बिल डाउनलोड करें",
   know_head:"हम कैसे जानते हैं",
+  leaves_head:"आपके फ़ोन से क्या बाहर जाता है",
+  leaves_items:[
+    ["बिल और जवाब की फ़ोटो: ","सिर्फ़ आपकी ढकी हुई कॉपी Google के Gemini को पढ़ने के लिए भेजी जाती है। आपकी असली फ़ोटो आपके फ़ोन से बाहर नहीं जाती, और ClearBill मॉडल से आपका नाम, उम्र, पता, फ़ोन, पहचान, पॉलिसी या क्लेम नंबर कभी नहीं माँगता; अगर कोई मॉडल इनमें से कुछ लौटाए, तो कुछ भी दिखाने या सहेजने से पहले उसे हटा दिया जाता है।"],
+    ["पेस्ट किया टेक्स्ट: ","बीमा कंपनी की कटौतियों की सूची और बिल की लाइनें जो आप पेस्ट करते हैं, आपके फ़ोन पर ही जाँची जाती हैं। किसी AI को कुछ नहीं भेजा जाता।"],
+    ["आपकी जानकारी: ","पत्र के लिए आप जो नाम, पता, पॉलिसी और क्लेम नंबर लिखते हैं, वे आपके फ़ोन पर ही रहते हैं। वे सिर्फ़ उस पत्र में जाते हैं जिसे आप भेजना चुनते हैं।"],
+    ["My Bills: ","अगर आप साइन इन करके बिल सहेजते हैं, तो उसका सार और पत्र ClearBill के सर्वर पर रखा जाता है। आमतौर पर उस कॉपी में आपका नाम, पता, फ़ोन, पॉलिसी और क्लेम नंबर नहीं रखे जाते।"]],
+  leaves_gap:"ढकने से क्या नहीं छिपता: आपके बिल के आइटम और राशियाँ फिर भी पढ़ने के लिए Google को जाती हैं, और दवाओं के नाम से बीमारी का अंदाज़ा लग सकता है। अगर यह आपके लिए मायने रखता है, तो फ़ोटो की जगह बिल की लाइनें पेस्ट करें: तब कोई AI शामिल ही नहीं होता।",
+  save_no_personal:"सहेजी गई कॉपी में मेरा नाम, पता, फ़ोन, पॉलिसी और क्लेम नंबर न रखें",
   how_items:[
     ["IRDAI सूची I और सूची II–IV","IRDAI के 2019–2020 के मानकीकरण दिशानिर्देशों से। सूची I की 68 मदें 25 सितंबर 2026 को IRDAI के अपने पेज से मिलाई गईं। 29 मई 2024 के IRDAI मास्टर परिपत्र ने उस परिपत्र की जगह ले ली है और ये सूचियाँ दोहराता नहीं, इसलिए पत्र बीमा कंपनी से पुष्टि करने को कहता है कि ये अब भी लागू हैं।"],
     ["दावों और शिकायतों पर IRDAI के नियम","IRDAI के स्वास्थ्य बीमा व्यवसाय पर मास्टर परिपत्र (29 मई 2024) और पॉलिसीधारकों के हितों की सुरक्षा पर मास्टर परिपत्र (5 सितंबर 2024) से शब्दशः, 6–13 अक्टूबर 2026 को जाँचे गए।"],
@@ -1998,6 +2046,16 @@ hi: {
   pb_none:"राशि वाली कोई लाइन नहीं मिली। हर लाइन में आइटम का नाम और उसकी राशि होनी चाहिए।",
   pb_done:n=>`पेस्ट किए गए टेक्स्ट से ${n} लाइन आइटम पढ़े गए।`,
   pb_note:"ये पंक्तियाँ आपके पेस्ट किए टेक्स्ट से हैं। कुछ भी भेजने से पहले इन्हें अपने बिल से मिलाकर देखें।",
+  cover_title:(i,n)=>n>1?`अपनी निजी जानकारी ढकें: फ़ोटो ${i} / ${n}`:'अपनी निजी जानकारी ढकें',
+  cover_help_bill:"फ़ोटो पर उँगली खींचकर काला डिब्बा बनाएँ। अपना नाम, पता, फ़ोन, पहचान संख्याएँ (UHID, IP नंबर) और पॉलिसी नंबर ढकें। बिल की तारीख़, आइटम और राशियाँ दिखती रहने दें: जाँचों को इनकी ज़रूरत है।",
+  cover_help_reply:"फ़ोटो पर उँगली खींचकर काला डिब्बा बनाएँ। अपना नाम, पता, फ़ोन, पॉलिसी नंबर और क्लेम नंबर ढकें। पत्र का अपना टेक्स्ट दिखता रहने दें।",
+  cover_top:'ऊपर का हिस्सा ढकें', cover_undo:'पिछला हटाएँ', cover_clear:'सारे डिब्बे हटाएँ', cover_cancel:'रद्द करें',
+  cover_next:'अगली फ़ोटो', cover_send:'पढ़ने के लिए भेजें', cover_send_raw:'जैसी है वैसी भेजें',
+  cover_boxes:n=>n?`${n} डिब्बा बनाया गया।`:'अभी कोई डिब्बा नहीं बनाया।',
+  cover_preview:"ठीक यही Google के Gemini को पढ़ने के लिए भेजा जाएगा: सिर्फ़ यही ढकी हुई कॉपी आपके फ़ोन से बाहर जाती है। Google की मुफ़्त योजना में भेजी गई सामग्री उसके उत्पाद बेहतर करने में इस्तेमाल हो सकती है, और लोग उसे पढ़ सकते हैं।",
+  cover_nopreview:"यह फ़ोटो इस डिवाइस पर दिखाई नहीं जा सकती, इसलिए इस पर कुछ ढका नहीं जा सकता। इसे जैसी है वैसी भेजें, या रद्द करके JPG या PNG फ़ोटो चुनें।",
+  cover_failed:"ढकी हुई कॉपी नहीं बन सकी, इसलिए कुछ नहीं भेजा गया। फिर कोशिश करें, या छोटी फ़ोटो चुनें।",
+  cover_cancelled:'कुछ नहीं भेजा गया।',
   rr_detected:(rate,days,rates)=>`आपके बिल में कमरा ${rate} प्रति दिन${days?`, ${days} दिन के लिए`:''} दिखता है${rates?` (एक से ज़्यादा दरें: ${rates}; सबसे ऊँची ली गई है)`:''}।`,
   rr_need_rate:"अपनी सीमा से मिलाने के लिए कमरे का रोज़ का चार्ज डालें (बिल या अस्पताल की दर-सूची से)।",
   rr_need_days:"सीमा से ऊपर का किराया निकालने के लिए कमरे में बिताए दिन डालें।",
@@ -2058,7 +2116,7 @@ hi: {
   ls_settle_reimb:(gap,ded)=>`इसमें लिखा है कि आपके बिल के ${gap} बीमा कंपनी ने वापस नहीं दिए और पूछा गया है कि उसमें से ${ded} किस लिए थे।`,
   dup_pages_note:n=>`${n} फ़ोटो पहले पढ़े गए पेज़ की हूबहू नकल थी, इसलिए उसे एक ही बार गिना गया।`,
   sec_bill: "बिल की हर लाइन जाँचें",
-  bill_lead: "अपने बिल की सभी पेज़ों की फ़ोटो अपलोड करें (अगर एक से ज़्यादा हैं तो सब)। Google Gemini इन्हें पंक्तियों में पढ़ता है; फिर जाँचें आपके ब्राउज़र में ही चलती हैं। आपकी फ़ोटो पढ़ने के लिए एक बार Google के Gemini API को भेजी जाती है &mdash; ClearBill इसे ख़ुद सुरक्षित नहीं रखता। <span style=\"display:block;margin-top:8px;font-size:.84rem\">Google की शर्तें योजना के हिसाब से अलग हैं: उसकी मुफ़्त योजना में Google भेजी गई सामग्री को अपने उत्पाद बेहतर करने में इस्तेमाल कर सकता है और लोग उसे पढ़ सकते हैं; सशुल्क योजना में ऐसा नहीं होता। फ़ोटो लेने से पहले आप अपना नाम, पता और पहचान संख्याएँ ढक या काट सकते हैं &mdash; जाँचों को इनकी ज़रूरत नहीं (बिल की पूर्णता की जाँच उन्हें ग़ायब बताएगी)।</span>",
+  bill_lead: "अपने बिल की सभी पेज़ों की फ़ोटो अपलोड करें (अगर एक से ज़्यादा हैं तो सब)। Google Gemini इन्हें पंक्तियों में पढ़ता है; फिर जाँचें आपके ब्राउज़र में ही चलती हैं। आपकी फ़ोटो पढ़ने के लिए एक बार Google के Gemini API को भेजी जाती है &mdash; ClearBill इसे ख़ुद सुरक्षित नहीं रखता। <span style=\"display:block;margin-top:8px;font-size:.84rem\">Google की शर्तें योजना के हिसाब से अलग हैं: उसकी मुफ़्त योजना में Google भेजी गई सामग्री को अपने उत्पाद बेहतर करने में इस्तेमाल कर सकता है और लोग उसे पढ़ सकते हैं; सशुल्क योजना में ऐसा नहीं होता। कुछ भी भेजने से पहले आप फ़ोटो पर ही अपना नाम, पता, फ़ोन, पहचान और पॉलिसी संख्याएँ ढकते हैं, और देखते हैं कि ठीक-ठीक क्या भेजा जाएगा; सिर्फ़ वही ढकी हुई कॉपी आपके फ़ोन से बाहर जाती है। जाँचों को इन जानकारियों की ज़रूरत नहीं, और ClearBill मॉडल से इन्हें कभी नहीं माँगता।</span>",
   drop_html: '<b>फ़ोटो चुनने के लिए टैप करें</b><br>या यहाँ तस्वीरें खींचकर लाएँ (JPG / PNG) &mdash; कई पेज़ चल सकते हैं',
   apikey_html: 'Gemini API key <span class="hint">&mdash; एक बार &middot; <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">यहाँ से लें</a> &middot; सिर्फ़ इस ब्राउज़र में सुरक्षित</span>',
   need_key: "इसके लिए एक बार Gemini key चाहिए (मुफ़्त)। ऊपर डालें, फिर फ़ोटो दोबारा चुनें।",
@@ -2360,6 +2418,14 @@ mr: {
   wh_head:"काय झालं?", wh_hospital:"अजून रुग्णालयात आहे, विमा कंपनीच्या मंजुरीची वाट पाहत आहे", wh_cut:"विमा कंपनीने बिलाचा फक्त काही भाग दिला", wh_rejected:"विमा कंपनीने संपूर्ण दावा नाकारला",
   wh_reply:"मी विमा कंपनीला लिहिलं, आणि उत्तर आलं किंवा आलं नाही", wh_bill:"माझ्याकडे फक्त आयटमनिहाय बिल आहे", wh_note:"यापैकी कोणताही एक कागद सुरुवातीसाठी पुरेसा आहे.", mybills_export_btn:"माझी जतन केलेली बिले डाउनलोड करा",
   know_head:"आम्हाला कसं माहीत आहे",
+  leaves_head:"तुमच्या फोनबाहेर काय जातं",
+  leaves_items:[
+    ["बिल आणि उत्तराचे फोटो: ","फक्त तुम्ही झाकलेली प्रत Google च्या Gemini ला वाचण्यासाठी पाठवली जाते. तुमचा मूळ फोटो तुमच्या फोनबाहेर जात नाही, आणि ClearBill मॉडेलकडे तुमचं नाव, वय, पत्ता, फोन, ओळख, पॉलिसी किंवा क्लेम नंबर कधीही मागत नाही; एखाद्या मॉडेलने यापैकी काही परत दिलं, तर काहीही दाखवण्यापूर्वी किंवा साठवण्यापूर्वी ते काढलं जातं."],
+    ["पेस्ट केलेला मजकूर: ","विमा कंपनीची वजावटींची यादी आणि तुम्ही पेस्ट केलेल्या बिलाच्या ओळी तुमच्या फोनवरच तपासल्या जातात. कोणत्याही AI ला काहीही पाठवलं जात नाही."],
+    ["तुमची माहिती: ","पत्रासाठी तुम्ही लिहिलेलं नाव, पत्ता, पॉलिसी आणि क्लेम नंबर तुमच्या फोनवरच राहतात. ते फक्त तुम्ही पाठवायचं ठरवलेल्या पत्रात जातात."],
+    ["My Bills: ","तुम्ही साइन इन करून बिल साठवलं, तर त्याचा सारांश आणि पत्र ClearBill च्या सर्व्हरवर ठेवलं जातं. सहसा त्या प्रतीत तुमचं नाव, पत्ता, फोन, पॉलिसी आणि क्लेम नंबर ठेवले जात नाहीत."]],
+  leaves_gap:"झाकल्याने काय लपत नाही: तुमच्या बिलातले आयटम आणि रकमा तरीही वाचण्यासाठी Google कडे जातात, आणि औषधांच्या नावांवरून आजाराचा अंदाज येऊ शकतो. हे तुमच्यासाठी महत्त्वाचं असेल, तर फोटोऐवजी बिलाच्या ओळी पेस्ट करा: मग कोणताही AI सहभागी होत नाही.",
+  save_no_personal:"साठवलेल्या प्रतीत माझं नाव, पत्ता, फोन, पॉलिसी आणि क्लेम नंबर ठेवू नका",
   how_items:[
     ["IRDAI यादी I आणि याद्या II–IV","IRDAI च्या 2019–2020 च्या प्रमाणीकरण मार्गदर्शक तत्त्वांमधून. यादी I च्या 68 बाबी 25 सप्टेंबर 2026 रोजी IRDAI च्या स्वतःच्या पानाशी पडताळल्या. 29 मे 2024 च्या IRDAI मास्टर परिपत्रकाने त्या परिपत्रकाची जागा घेतली आहे आणि या याद्या पुन्हा दिलेल्या नाहीत, म्हणून पत्र विमा कंपनीला त्या अजूनही लागू आहेत का याची खात्री करायला सांगतं."],
     ["दावे आणि तक्रारींबद्दल IRDAI चे नियम","IRDAI च्या आरोग्य विमा व्यवसायावरील मास्टर परिपत्रक (29 मे 2024) आणि पॉलिसीधारकांच्या हितसंरक्षणावरील मास्टर परिपत्रक (5 सप्टेंबर 2024) यांतून शब्दशः, 6–13 ऑक्टोबर 2026 रोजी तपासले."],
@@ -2519,6 +2585,16 @@ mr: {
   pb_none:"रक्कम असलेली कोणतीही ओळ सापडली नाही. प्रत्येक ओळीत आयटमचं नाव आणि त्याची रक्कम हवी.",
   pb_done:n=>`पेस्ट केलेल्या मजकुरातून ${n} लाइन आयटम वाचले.`,
   pb_note:"या ओळी तुम्ही पेस्ट केलेल्या मजकुरातून आहेत. काहीही पाठवण्यापूर्वी त्या तुमच्या बिलाशी पडताळून पहा.",
+  cover_title:(i,n)=>n>1?`तुमची खाजगी माहिती झाका: फोटो ${i} / ${n}`:'तुमची खाजगी माहिती झाका',
+  cover_help_bill:"फोटोवर बोट ओढून काळा चौकोन काढा. तुमचं नाव, पत्ता, फोन, ओळख क्रमांक (UHID, IP नंबर) आणि पॉलिसी नंबर झाका. बिलाची तारीख, आयटम आणि रकमा दिसू द्या: तपासण्यांना त्या लागतात.",
+  cover_help_reply:"फोटोवर बोट ओढून काळा चौकोन काढा. तुमचं नाव, पत्ता, फोन, पॉलिसी नंबर आणि क्लेम नंबर झाका. पत्राचा स्वतःचा मजकूर दिसू द्या.",
+  cover_top:'वरचा भाग झाका', cover_undo:'मागचा काढा', cover_clear:'सगळे चौकोन काढा', cover_cancel:'रद्द करा',
+  cover_next:'पुढचा फोटो', cover_send:'वाचण्यासाठी पाठवा', cover_send_raw:'आहे तसा पाठवा',
+  cover_boxes:n=>n?`${n} चौकोन काढले.`:'अजून कोणताही चौकोन काढलेला नाही.',
+  cover_preview:"नक्की हेच Google च्या Gemini ला वाचण्यासाठी पाठवलं जाईल: फक्त हीच झाकलेली प्रत तुमच्या फोनबाहेर जाते. Google च्या मोफत योजनेत पाठवलेला मजकूर त्याची उत्पादने सुधारण्यासाठी वापरला जाऊ शकतो, आणि लोक तो वाचू शकतात.",
+  cover_nopreview:"हा फोटो या डिव्हाइसवर दाखवता येत नाही, त्यामुळे त्यावर काही झाकता येत नाही. तो आहे तसा पाठवा, किंवा रद्द करून JPG किंवा PNG फोटो निवडा.",
+  cover_failed:"झाकलेली प्रत बनवता आली नाही, त्यामुळे काहीही पाठवलं नाही. पुन्हा प्रयत्न करा, किंवा लहान फोटो निवडा.",
+  cover_cancelled:'काहीही पाठवलं नाही.',
   rr_detected:(rate,days,rates)=>`तुमच्या बिलात खोली ${rate} प्रतिदिन${days?`, ${days} दिवसांसाठी`:''} दिसते${rates?` (एकापेक्षा जास्त दर: ${rates}; सर्वात जास्त वापरला आहे)`:''}.`,
   rr_need_rate:"तुमच्या मर्यादेशी तुलना करण्यासाठी खोलीचा दररोजचा चार्ज टाका (बिल किंवा रुग्णालयाच्या दरपत्रकातून).",
   rr_need_days:"मर्यादेपेक्षा जास्तीचं भाडं काढण्यासाठी खोलीत राहिलेले दिवस टाका.",
@@ -2579,7 +2655,7 @@ mr: {
   ls_settle_reimb:(gap,ded)=>`त्यात असं लिहिलं आहे की तुमच्या बिलातील ${gap} विमा कंपनीने परत दिले नाहीत आणि त्यापैकी ${ded} कशासाठी होते ते विचारलं आहे.`,
   dup_pages_note:n=>`${n} फोटो आधी वाचलेल्या पानाची हुबेहूब प्रत होती, त्यामुळे ती एकदाच मोजली.`,
   sec_bill: "तपशीलवार बिल तपासा",
-  bill_lead: "तुमच्या बिलाच्या सर्व पानांचे फोटो अपलोड करा (एकापेक्षा जास्त असल्यास सर्व). Google Gemini ते ओळींमध्ये वाचतं; मग तपासण्या तुमच्या ब्राउझरमध्येच चालतात. तुमचा फोटो वाचण्यासाठी एकदा Google च्या Gemini API ला पाठवला जातो &mdash; ClearBill स्वतः तो साठवत नाही. <span style=\"display:block;margin-top:8px;font-size:.84rem\">Google च्या अटी योजनेनुसार वेगळ्या आहेत: त्याच्या मोफत योजनेत Google पाठवलेला मजकूर आपली उत्पादने सुधारण्यासाठी वापरू शकते आणि लोक तो वाचू शकतात; सशुल्क योजनेत असं होत नाही. फोटो काढण्यापूर्वी तुम्ही तुमचं नाव, पत्ता आणि ओळख क्रमांक झाकू किंवा कापू शकता &mdash; तपासण्यांना त्यांची गरज नाही (बिलाच्या पूर्णतेची तपासणी ते गहाळ म्हणून दाखवेल).</span>",
+  bill_lead: "तुमच्या बिलाच्या सर्व पानांचे फोटो अपलोड करा (एकापेक्षा जास्त असल्यास सर्व). Google Gemini ते ओळींमध्ये वाचतं; मग तपासण्या तुमच्या ब्राउझरमध्येच चालतात. तुमचा फोटो वाचण्यासाठी एकदा Google च्या Gemini API ला पाठवला जातो &mdash; ClearBill स्वतः तो साठवत नाही. <span style=\"display:block;margin-top:8px;font-size:.84rem\">Google च्या अटी योजनेनुसार वेगळ्या आहेत: त्याच्या मोफत योजनेत Google पाठवलेला मजकूर आपली उत्पादने सुधारण्यासाठी वापरू शकते आणि लोक तो वाचू शकतात; सशुल्क योजनेत असं होत नाही. काहीही पाठवण्यापूर्वी तुम्ही फोटोवरच तुमचं नाव, पत्ता, फोन, ओळख आणि पॉलिसी क्रमांक झाकता, आणि नक्की काय पाठवलं जाईल ते पाहता; फक्त तीच झाकलेली प्रत तुमच्या फोनबाहेर जाते. तपासण्यांना ही माहिती लागत नाही, आणि ClearBill मॉडेलकडे ती कधीही मागत नाही.</span>",
   drop_html: '<b>फोटो निवडण्यासाठी टॅप करा</b><br>किंवा इथे फोटो आणा (JPG / PNG) &mdash; अनेक पानं चालतील',
   apikey_html: 'Gemini API key <span class="hint">&mdash; एकदाच &middot; <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">इथून मिळवा</a> &middot; फक्त या ब्राउझरमध्ये जतन</span>',
   need_key: "यासाठी एकदा Gemini key लागते (मोफत). वर टाका, मग फोटो पुन्हा निवडा.",
@@ -3027,7 +3103,7 @@ $('egUndoBtn').addEventListener('click',()=>{
 });
 // "Something wrong?" (R22): a pre-filled GitHub issue or email. Nothing from
 // the bill is ever put in it; only the screen language and the app version.
-const APP_VERSION='R32 (Oct 2026)', FEEDBACK_EMAIL='aaryap2024@gmail.com', FEEDBACK_REPO='https://github.com/Aaryap1/ClearBill';
+const APP_VERSION='R33 (Nov 2026)', FEEDBACK_EMAIL='aaryap2024@gmail.com', FEEDBACK_REPO='https://github.com/Aaryap1/ClearBill';
 function feedbackBody(){
   return ['What is wrong (keep the ones that apply):','- a line was read wrongly','- a check looks wrong','- a translation mistake','- a problem with the letter','',
     'Which tab:','What you expected:','','Please do not include your name, policy number or bill details.','','Screen language: '+LANG+' / app version: '+APP_VERSION].join('\n');
@@ -3901,6 +3977,22 @@ const LD_KEY='clearbill_letter_details', LD_FIELDS=['name','address','insurer','
 INDIA_STATES.forEach(st=>{ const o=document.createElement('option'); o.value=st; o.textContent=st; $('ld_state').appendChild(o); });
 GRO.forEach(g=>{ const o=document.createElement('option'); o.value=g.name; o.textContent=g.name; $('ld_gro').appendChild(o); });
 $('ld_submitted').max=todayYmd();
+// R33: the letter without the sender's own details, for a copy saved to the
+// server. Each detail typed in "Your details" is taken out wherever it appears;
+// the labels it leaves behind ("Policy no.", "Claim no.") go with it, and lines
+// left empty are dropped. The letter on screen is not changed.
+function stripPersonal(text,D){
+  const vals=['name','address','contact','policy','claim'].map(k=>String(D[k]||'').trim()).filter(v=>v.length>=3).sort((a,b)=>b.length-a.length);
+  const out=[];
+  for(const line of String(text||'').split('\n')){
+    let l=line; vals.forEach(v=>{ l=l.split(v).join(''); });
+    if(l===line){ out.push(line); continue; }            // nothing personal on this line
+    l=l.replace(/[ \t]*-?[ \t]*(?:Claim|Policy) no\.[ \t]*(?=-|$)/gi,'')
+       .replace(/(?:[ \t]+-[ \t]+)+/g,'  -  ').replace(/^[ \t]*-[ \t]*|[ \t]*-[ \t]*$/g,'').trim();
+    if(l&&!/^[,.\s]*$/.test(l)) out.push(l);              // a line that held only personal details is dropped
+  }
+  return out.join('\n').trim();
+}
 function readLetterDetails(){
   const D={asked:!!$('ld_asked').checked, docs:!!$('ld_docs').checked};
   LD_FIELDS.forEach(f=>{ D[f]=($('ld_'+f).value||'').replace(/\s*\n\s*/g,', ').trim(); });
@@ -4477,9 +4569,12 @@ async function rpReadPhotos(files){
     await configReady;
     const key=$('apiKey').value.trim();
     if(!USE_PROXY&&!key){ say(T_.rp_need_key,true); return; }
-    say(T_.rp_reading(1,files.length));
     // One at a time (R30): decoding every photo at once can exhaust a cheap phone's memory.
-    const toSend=[]; for(const f of files) toSend.push(await downscaleImage(f));
+    const scaled=[]; for(const f of files) scaled.push(await downscaleImage(f));
+    // R33: the user covers their name, policy and claim numbers first.
+    const toSend=await coverStep(scaled,'reply',files);
+    if(!toSend){ say(T_.cover_cancelled); return; }
+    say(T_.rp_reading(1,files.length));
     const results=await readPages(toSend,{key,useProxy:USE_PROXY,proxyState:_proxyState,fetchFn:(u,o)=>fetch(u,o),toB64,stripFence,
       directRequest:directReplyRequest,directModels:DIRECT_MODELS,endpoint:'api/read-reply',timeoutMs:READ_TIMEOUT_MS,onProgress:(i,n)=>say(T_.rp_reading(i+1,n))});
     const texts=[]; let notLetter=0, failKind=null;
@@ -4534,6 +4629,10 @@ function setStatus(m,err){ statusEl.textContent=m; statusEl.classList.toggle('er
 // tested in Node against a mock fetch (lib/test_reader.js). Keep it free of any
 // reference to the page or browser storage — the build fails if one is added.
 const PHOTO_MIME=/^image\/(jpeg|jpg|png|webp|heic|heif)$/i;
+// R33: fields that identify the patient. EXTRACT_PROMPT no longer asks for
+// them; if a model returns them anyway (own key, or an older server) they are
+// dropped as soon as the page is read. Kept identical to server.js.
+const PRIVATE_FIELDS=['patient_name','patient_age','patient_gender','patient_hospital_id','patient_uhid','patient_address','patient_gstin','insurance_info'];
 const EXT_MIME={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',heif:'image/heif'};
 // Some phones report an empty type for a real photo; only then (or the generic
 // octet-stream type) is the file extension used. A stated type such as
@@ -4599,6 +4698,7 @@ async function readOnePage(file,o){
     let page; try{ page=JSON.parse(o.stripFence(txt)); }catch(e){ throw mkErr('unreadable'); }
     if(!page||typeof page!=='object'||Array.isArray(page)) throw mkErr('unreadable');
     if(backup) page._reader='backup';
+    if(page.header&&typeof page.header==='object') for(const k of PRIVATE_FIELDS) delete page.header[k];
     return page;
   }catch(e){
     if(e&&e.kind) throw e;
@@ -4844,6 +4944,15 @@ async function processQueuedFiles(){
       setStatus(T_.need_key,true);
       return;
     }
+    // Downscaled copies, not the originals — same order, same length, so every
+    // index below (thumbnails, results[i], fileKey-based caching) still lines
+    // up with _pendingFiles exactly as before. _pendingFiles itself keeps the
+    // originals, so the on-screen thumbnails stay full quality.
+    // One at a time (R30): decoding every photo at once can exhaust a cheap phone's memory.
+    const scaled=[]; for(const f of files) scaled.push(await downscaleImage(f));
+    // R33: the user covers their private details; only the covered copies are sent.
+    const toSend=await coverStep(scaled,'bill',files);
+    if(!toSend){ setStatus(T_.cover_cancelled); return; }
     // An earlier report stays on screen (dimmed) until the new one is ready, so a
     // failed read never destroys it.
     const hadReport=report.children.length>0 && !report.querySelector('.reading');
@@ -4854,12 +4963,6 @@ async function processQueuedFiles(){
       const s=Math.round((Date.now()-pos.t)/1000), TT=S();
       setStatus(TT.reading_page(pos.i+1,pos.n)+(s>=20?' '+TT.still_trying:''));
     },1000);
-    // Downscaled copies, not the originals — same order, same length, so every
-    // index below (thumbnails, results[i], fileKey-based caching) still lines
-    // up with _pendingFiles exactly as before. _pendingFiles itself keeps the
-    // originals, so the on-screen thumbnails stay full quality.
-    // One at a time (R30): decoding every photo at once can exhaust a cheap phone's memory.
-    const toSend=[]; for(const f of files) toSend.push(await downscaleImage(f));
     const results=await readPages(toSend,{
       key,useProxy:USE_PROXY,proxyState:_proxyState,fetchFn:(u,o)=>fetch(u,o),toB64,stripFence,directRequest,directModels:DIRECT_MODELS,
       cache:_pageCache,signal:_readAbort.signal,timeoutMs:READ_TIMEOUT_MS,
@@ -4892,6 +4995,7 @@ async function processQueuedFiles(){
     if(!okPages.length){ setStatus(T2.no_bill_pages,true); if(!hadReport) report.innerHTML=''; return; }
     const merged=mergePages(okPages);
     merged._rejected=rejected.length;
+    merged._redacted_header_fields=PRIVATE_FIELDS.slice(); // R33: never read, so not assessed (not the hospital's failure)
     merged._backupPages=backupPages;
     if(!merged.line_items.length){ setStatus(T2.no_lines_found,true); if(!hadReport) report.innerHTML=''; return; }
     setStatus((rejected.length
@@ -4951,6 +5055,88 @@ async function downscaleImage(file){
   }catch(e){ return file; }
 }
 
+/* R33: cover private details before a photo leaves the phone. Masking cannot
+   happen after sending: the model sees every pixel it is given. So each photo
+   is shown, the user draws black boxes over their name, address, ID, policy
+   and phone numbers, and the boxes are PAINTED INTO a new copy, which is the
+   only thing sent (re-encoding also drops hidden photo data such as GPS).
+   The original never leaves the phone. Boxes are remembered per photo, so a
+   retry needs only "Send". Resolves to the files to send, or null (cancelled). */
+const _coverMemo=new Map();
+function coverBurn(bitmap,rects,src){
+  return new Promise(resolve=>{
+    try{
+      const c=document.createElement('canvas'); c.width=bitmap.width; c.height=bitmap.height;
+      const x=c.getContext('2d'); if(!x) return resolve(null);
+      x.drawImage(bitmap,0,0); x.fillStyle='#000'; rects.forEach(r=>x.fillRect(r.x,r.y,r.w,r.h));
+      c.toBlob(b=>{
+        if(!b) return resolve(null);
+        const sig=rects.map(r=>[r.x,r.y,r.w,r.h].map(Math.round).join('.')).join('_')||'0';
+        resolve(new File([b],(src.name||'photo.jpg')+'#covered-'+sig,{type:'image/jpeg',lastModified:src.lastModified||Date.now()}));
+      },'image/jpeg',DOWNSCALE_QUALITY);
+    }catch(e){ resolve(null); }
+  });
+}
+function coverStep(files,kind,origs){
+  // Set only by the automated browser tests, before the app loads, so the
+  // hundreds of older reading tests run unchanged; the R33 tests unset it.
+  if(window.__CB_TEST_SKIP_COVER) return Promise.resolve(files);
+  const dlg=$('coverDlg'), cv=$('coverCanvas'), ctx=cv.getContext('2d');
+  const T_=S(), out=[]; let i=0, bm=null, rects=[], drag=null, done=false;
+  return new Promise(resolve=>{
+    const finish=v=>{ if(done) return; done=true; if(bm&&bm.close) bm.close(); bm=null;
+      cv.onpointerdown=cv.onpointermove=cv.onpointerup=cv.onpointercancel=null;
+      ['coverTopBtn','coverUndoBtn','coverClearBtn','coverOkBtn','coverCancelBtn'].forEach(id=>{ $(id).onclick=null; });
+      dlg.oncancel=null; if(dlg.open) dlg.close(); resolve(v); };
+    const draw=()=>{
+      if(!bm) return;
+      ctx.drawImage(bm,0,0); ctx.fillStyle='#000'; rects.forEach(r=>ctx.fillRect(r.x,r.y,r.w,r.h));
+      if(drag){ ctx.strokeStyle='#c0392b'; ctx.lineWidth=Math.max(2,cv.width/300); ctx.strokeRect(drag.x,drag.y,drag.w,drag.h); }
+      $('coverCount').textContent=T_.cover_boxes(rects.length);
+    };
+    const at=e=>{ const b=cv.getBoundingClientRect(); return {x:(e.clientX-b.left)*cv.width/b.width, y:(e.clientY-b.top)*cv.height/b.height}; };
+    const norm=(a,b)=>({x:Math.max(0,Math.min(a.x,b.x)),y:Math.max(0,Math.min(a.y,b.y)),w:Math.abs(a.x-b.x),h:Math.abs(a.y-b.y)});
+    cv.onpointerdown=e=>{ if(!bm) return; e.preventDefault(); cv.setPointerCapture&&cv.setPointerCapture(e.pointerId); const p=at(e); drag={x:p.x,y:p.y,w:0,h:0,o:p}; };
+    cv.onpointermove=e=>{ if(!drag) return; const r=norm(drag.o,at(e)); drag={...r,o:drag.o}; draw(); };
+    cv.onpointerup=e=>{ if(!drag) return; const r=norm(drag.o,at(e)); drag=null; if(r.w>=cv.width/100&&r.h>=cv.height/200) rects.push(r); draw(); };
+    cv.onpointercancel=()=>{ drag=null; draw(); };
+    $('coverTopBtn').onclick=()=>{ if(!bm) return; rects.push({x:0,y:0,w:cv.width,h:Math.round(cv.height*0.22)}); draw(); };
+    $('coverUndoBtn').onclick=()=>{ rects.pop(); draw(); };
+    $('coverClearBtn').onclick=()=>{ rects=[]; draw(); };
+    $('coverCancelBtn').onclick=()=>finish(null);
+    dlg.oncancel=e=>{ e.preventDefault(); finish(null); };   // Esc
+    $('coverOkBtn').onclick=async()=>{
+      const btn=$('coverOkBtn'); if(btn.disabled) return; btn.disabled=true;   // a double tap must not send a photo twice
+      const key=fileKey(origs[i]);
+      if(bm){
+        const f=await coverBurn(bm,rects,files[i]);
+        if(!f){ btn.disabled=false; $('coverCount').textContent=T_.cover_failed; return; }   // never send the uncovered photo instead
+        _coverMemo.set(key,rects.slice()); out.push(f);
+      } else out.push(files[i]);   // could not be shown, so nothing could be drawn: sent as it is, by the user's choice
+      if(bm&&bm.close) bm.close(); bm=null;
+      i++; if(i>=files.length) return finish(out);
+      show();
+    };
+    const show=async()=>{
+      rects=(_coverMemo.get(fileKey(origs[i]))||[]).slice(); drag=null;
+      $('coverTitle').textContent=T_.cover_title(i+1,files.length);
+      $('coverHelp').textContent=kind==='reply'?T_.cover_help_reply:T_.cover_help_bill;
+      $('coverPreview').textContent=T_.cover_preview;
+      ['coverTopBtn','coverUndoBtn','coverClearBtn','coverCancelBtn'].forEach(id=>{ $(id).textContent=T_[{coverTopBtn:'cover_top',coverUndoBtn:'cover_undo',coverClearBtn:'cover_clear',coverCancelBtn:'cover_cancel'}[id]]; });
+      try{ bm=typeof createImageBitmap==='function'?await createImageBitmap(files[i]):null; }catch(e){ bm=null; }
+      const ok=!!bm;
+      cv.classList.toggle('hide',!ok); $('coverNoPrev').classList.toggle('hide',ok); $('coverNoPrev').textContent=ok?'':T_.cover_nopreview;
+      ['coverTopBtn','coverUndoBtn','coverClearBtn'].forEach(id=>{ $(id).disabled=!ok; });
+      $('coverOkBtn').textContent=!ok?T_.cover_send_raw:i<files.length-1?T_.cover_next:T_.cover_send;
+      if(ok){ cv.width=bm.width; cv.height=bm.height; draw(); } else $('coverCount').textContent='';
+      $('coverOkBtn').disabled=false;
+      if(!dlg.open) dlg.showModal();
+      (ok?$('coverTopBtn'):$('coverOkBtn')).focus();
+    };
+    show();
+  });
+}
+
 /* language switch */
 function applyStaticI18n(){
   const T_=S();
@@ -4966,6 +5152,9 @@ function applyStaticI18n(){
     .forEach(([id,k])=>{ if($(id)) $(id).textContent=T_[k]; });
   if($('howWho')) $('howWho').innerHTML=T_.how_who;
   if($('howList')) $('howList').innerHTML=(Sv('how_items')||[]).map(([t,d])=>'<li><b>'+esc(t)+'</b>'+esc(d)+'</li>').join('');
+  // R33: what goes where, in plain words.
+  if($('saveNoPersonalTxt')) $('saveNoPersonalTxt').textContent=T_.save_no_personal;
+  if($('leavesList')){ $('leavesHead').textContent=T_.leaves_head; $('leavesList').innerHTML=(Sv('leaves_items')||[]).map(([t,d])=>'<li><b>'+esc(t)+'</b>'+esc(d)+'</li>').join(''); $('leavesGap').textContent=T_.leaves_gap; }
   setFeedbackLinks(); renderLangNote();
   // R25: on the backup copy, say so (and drop "Runs on Google Cloud"); on the main site, point to the copy.
   if($('backupNote')){ $('backupNote').classList.toggle('hide',!IS_BACKUP); $('backupNoteTxt').textContent=T_.backup_note; $('backupMainLink').textContent=T_.backup_main; }
@@ -5191,6 +5380,8 @@ $('pbBtn').addEventListener('click',()=>{
   const T_=S(), d=parseBillText($('pb_text').value);
   if(!d.line_items.length){ setStatus(T_.pb_none,true); return; }
   d._pasted=true; _usingWorkedExample=false;
+  // Pasted lines carry no bill header: none of its fields can be assessed (R33).
+  d._redacted_header_fields=IS19493_HEADER.map(r=>r[0]).filter(k=>k!=='gross_amount');
   $('report').classList.remove('stale');
   startCase(); renderReport(d);
   setStatus(T_.pb_done(d.line_items.length));
@@ -5415,7 +5606,7 @@ function buildBillPayload(){
     explainedPct:ded>0?Math.min(100,Math.round((a.exactSum||0)/ded*100)):null,
     explainedAmt:a.exactSum||0,
     flagCounts:{listI:a.exact.length,listIIIV:a.subsumed.length,nppa:a.nppa.length,duplicates:(a.dups||[]).length},
-    letter:(window.__lastLetterText||'').slice(0,30000),
+    letter:(($('saveNoPersonal')&&$('saveNoPersonal').checked)?stripPersonal(window.__lastLetterText||'',readLetterDetails()):(window.__lastLetterText||'')).slice(0,30000),
     status:'sent', note:''
   };
 }

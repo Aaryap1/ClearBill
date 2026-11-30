@@ -123,6 +123,13 @@ const base = (fetchFn, over = {}) => ({
   f = mockFetch([[200, GOOD]]); await R.readPages([file('p9')], base(f));
   ok(f.calls[0].url === 'api/read-bill', 'without it, bills still go to api/read-bill');
 
+  console.log('== R33: personal fields are dropped as soon as a page is read');
+  const PII = JSON.stringify({ is_hospital_bill: true, header: { patient_name: 'Ravi Kumar', patient_uhid: 'U-1', patient_address: 'X', patient_age: '41', patient_gender: 'M', patient_hospital_id: 'IP', patient_gstin: 'G', insurance_info: 'P-77', hospital_name: 'City Hospital' }, line_items: [{ item: 'X', total: 1 }] });
+  f = mockFetch([[200, geminiBody(PII)]]); res = await R.readPages([file('a')], base(f, { useProxy: false, key: 'K' }));
+  ok(res[0].status === 'ok' && res[0].page.header.hospital_name === 'City Hospital' && R.PRIVATE_FIELDS.every(k => !(k in res[0].page.header)) && R.PRIVATE_FIELDS.length === 8, "with the user's own key (straight to Google), the name, IDs, address, age, gender and policy are dropped as soon as the page is read");
+  f = mockFetch([[200, PII]]); res = await R.readPages([file('b')], base(f));
+  ok(R.PRIVATE_FIELDS.every(k => !(k in res[0].page.header)), '... and from the free service too, even if an older server still returned them');
+
   console.log('== R31: a page read by the backup model is marked');
   f = mockFetch([[200, GOOD, { 'x-clearbill-reader': 'backup' }], [200, GOOD, { 'x-clearbill-reader': 'main' }], [200, GOOD]]);
   res = await R.readPages([file('a'), file('b'), file('c')], base(f));

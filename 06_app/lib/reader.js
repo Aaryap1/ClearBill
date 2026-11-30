@@ -6,6 +6,10 @@
 // tested in Node against a mock fetch (lib/test_reader.js). Keep it free of any
 // reference to the page or browser storage — the build fails if one is added.
 const PHOTO_MIME=/^image\/(jpeg|jpg|png|webp|heic|heif)$/i;
+// R33: fields that identify the patient. EXTRACT_PROMPT no longer asks for
+// them; if a model returns them anyway (own key, or an older server) they are
+// dropped as soon as the page is read. Kept identical to server.js.
+const PRIVATE_FIELDS=['patient_name','patient_age','patient_gender','patient_hospital_id','patient_uhid','patient_address','patient_gstin','insurance_info'];
 const EXT_MIME={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',heif:'image/heif'};
 // Some phones report an empty type for a real photo; only then (or the generic
 // octet-stream type) is the file extension used. A stated type such as
@@ -71,6 +75,7 @@ async function readOnePage(file,o){
     let page; try{ page=JSON.parse(o.stripFence(txt)); }catch(e){ throw mkErr('unreadable'); }
     if(!page||typeof page!=='object'||Array.isArray(page)) throw mkErr('unreadable');
     if(backup) page._reader='backup';
+    if(page.header&&typeof page.header==='object') for(const k of PRIVATE_FIELDS) delete page.header[k];
     return page;
   }catch(e){
     if(e&&e.kind) throw e;
@@ -109,4 +114,4 @@ async function readPages(files,o){
   return results;
 }
 
-module.exports = { PHOTO_MIME, fileMime, isPhoto, fileKey, mkErr, kindForStatus, readOnePage, readPages };
+module.exports = { PRIVATE_FIELDS, PHOTO_MIME, fileMime, isPhoto, fileKey, mkErr, kindForStatus, readOnePage, readPages };

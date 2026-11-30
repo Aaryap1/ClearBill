@@ -106,7 +106,8 @@ const EXTRACT_PROMPT = `Look at this image. First decide: is it a page from an I
 If it IS a hospital bill page, transcribe it. Return ONLY valid JSON, no markdown, no commentary.
 Copy every value exactly as printed. Do not calculate, correct, round, or invent anything.
 Use null for any field not present on the bill. Keep negative amounts negative.
-{"is_hospital_bill":true,"header":{"hospital_name":null,"hospital_address":null,"hospital_gstin":null,"hospital_contact":null,"hospital_registration":null,"hospital_accreditation":null,"bill_number":null,"bill_datetime":null,"patient_name":null,"patient_age":null,"patient_gender":null,"patient_hospital_id":null,"patient_uhid":null,"patient_address":null,"patient_gstin":null,"admission_datetime":null,"discharge_datetime":null,"admission_type":null,"gross_amount":null,"discount_amount":null,"tax_amount":null,"net_payable":null,"payment_mode":null,"insurance_info":null,"patient_signature":false,"authorised_signature":false},"line_items":[{"item":"","unit":null,"quantity":0,"rate":0,"total":0,"section":""}],"printed_subtotals":{}}
+Privacy: do not copy any detail that identifies the patient: not the name, age, gender, address, phone number, email, UHID, ABHA, IP or hospital patient number, or any policy, member or claim number. They are not needed and must not appear anywhere in your answer, not even inside an item name.
+{"is_hospital_bill":true,"header":{"hospital_name":null,"hospital_address":null,"hospital_gstin":null,"hospital_contact":null,"hospital_registration":null,"hospital_accreditation":null,"bill_number":null,"bill_datetime":null,"admission_datetime":null,"discharge_datetime":null,"admission_type":null,"gross_amount":null,"discount_amount":null,"tax_amount":null,"net_payable":null,"payment_mode":null,"patient_signature":false,"authorised_signature":false},"line_items":[{"item":"","unit":null,"quantity":0,"rate":0,"total":0,"section":""}],"printed_subtotals":{}}
 Rules: one line_items object per charge row; "section" = the section heading it sits under; "unit" = null if the bill has no unit column; "printed_subtotals" = each "Total for <section>" figure printed on the bill, copied even if it does not match the sum of the lines. "patient_signature" / "authorised_signature" = true only if that signature block is visibly present on the page. A cover letter, TPA authorisation letter, or payment receipt that is NOT itself an itemised charge listing should also get "is_hospital_bill": false — those are valid hospital documents, just not the bill this tool checks. Numbers as numbers, no symbols, no commas.`;
 
 // On every response (R16). nosniff: a JSON or text answer is never run as a
@@ -443,7 +444,12 @@ If it IS such a letter, copy its text. Return ONLY valid JSON, no markdown, no c
 Copy the words exactly as printed, in reading order, keeping line breaks. Do not summarise, correct, translate, complete or invent anything. Keep amounts, clause numbers and dates exactly as printed.
 {"is_insurer_letter":true,"text":"","letter_date":null,"reference":null}
 "letter_date" = the date printed on the letter, as written, or null. "reference" = a claim, complaint or reference number printed on it, as written, or null.`;
-const READ_BILL = { prompt: EXTRACT_PROMPT, count: true };
+// R33: fields that identify the patient. The prompt no longer asks for them;
+// if a model returns them anyway they are removed here, before the answer
+// leaves the server, so they never reach the page, a log or saved data.
+// Kept identical to PRIVATE_FIELDS in index.html (lib/test_reference.js checks).
+const PRIVATE_FIELDS = ['patient_name', 'patient_age', 'patient_gender', 'patient_hospital_id', 'patient_uhid', 'patient_address', 'patient_gstin', 'insurance_info'];
+const READ_BILL = { prompt: EXTRACT_PROMPT, count: true, strip: true };
 const READ_REPLY = { prompt: REPLY_PROMPT, count: false };
 
 async function readBill(req, res, kind = READ_BILL) {
@@ -565,12 +571,16 @@ async function readBill(req, res, kind = READ_BILL) {
       // A cut-off or non-JSON answer would otherwise reach the browser as a 200
       // and show up as a parser error. Answer with a plain 502 instead.
       let ok = false;
-      try { const v = JSON.parse(cleaned); ok = !!v && typeof v === 'object' && !Array.isArray(v); } catch (e) { ok = false; }
+      let out = cleaned;
+      try {
+        const v = JSON.parse(cleaned); ok = !!v && typeof v === 'object' && !Array.isArray(v);
+        if (ok && kind.strip && v.header && typeof v.header === 'object') { for (const k of PRIVATE_FIELDS) delete v.header[k]; out = JSON.stringify(v); }
+      } catch (e) { ok = false; }
       if (!ok) return sendJson(res, 502, { error: 'unreadable', message: 'The photo could not be read (unreadable answer). Try a clearer photo.' });
       lastUpstreamOkAt = Date.now();
       // R31: which model read it. 'backup' tells the page to ask the user to check those rows.
-      send(res, 200, cleaned, TYPES['.json'], { 'X-ClearBill-Reader': model === MODEL ? 'main' : 'backup', 'X-ClearBill-Model': model });
-      if (kind.count) countImpact(cleaned); // after the answer is sent: counting can never slow down or break a read
+      send(res, 200, out, TYPES['.json'], { 'X-ClearBill-Reader': model === MODEL ? 'main' : 'backup', 'X-ClearBill-Model': model });
+      if (kind.count) countImpact(out); // after the answer is sent: counting can never slow down or break a read
     } catch (e) {
       console.log('[error]', String(e.message || e));
       sendJson(res, 500, { error: 'server', message: 'Something went wrong. Please try again.' });

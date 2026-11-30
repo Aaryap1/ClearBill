@@ -54,6 +54,7 @@ const mock = http.createServer((req, res) => {
       impact: { is_hospital_bill: true, header: {}, line_items: [{ item: 'GLOVES EXAMINATION', quantity: 1, total: 200 }, { item: 'ADMISSION SERVICES 10003', quantity: 1, total: 410 }, { item: 'ROOM RENT', quantity: 1, total: 4500 }] },
       huge: { is_hospital_bill: true, header: {}, line_items: [{ item: 'GLOVES EXAMINATION', quantity: 1, total: 5000000 }] },
       notbill: { is_hospital_bill: false, header: {}, line_items: [] },
+      pii: { is_hospital_bill: true, header: { patient_name: 'Ravi Kumar', patient_uhid: 'UH-4471', patient_address: '12 MG Road', patient_age: '41', patient_gender: 'M', patient_hospital_id: 'IP-9', patient_gstin: 'X', insurance_info: 'Policy P-77', hospital_name: 'City Hospital', gross_amount: 100 }, line_items: [{ item: 'BED CHARGES', quantity: 1, total: 100 }] },
       reply: { is_insurer_letter: true, text: 'We regret that the deduction stands as per clause 4.2 of your policy.', letter_date: '05/10/2026', reference: 'GRV-123' },
     };
     if (PAGES[img]) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(PAGES[img]) }] } }] })); }
@@ -136,6 +137,17 @@ async function start(port, env) {
     r = await req(P, 'POST', '/api/read-bill', { body: JSON.stringify({ mime_type: 'image/jpeg', data: 'A'.repeat(2 * 1024 * 1024) }), headers: { 'Content-Type': 'application/json' } });
     ok(r.status === 413 && JSON.parse(text(r)).error === 'too_large', 'an oversized body gets a proper 413 (not a dropped connection)', 'status ' + r.status);
     ok(upstreamCalls === before, 'the oversized body never reached Google');
+
+    console.log('== R33: personal details never leave the server');
+    r = await post(P, 'pii'); const pj = r.status === 200 ? JSON.parse(text(r)) : {};
+    ok(r.status === 200 && pj.header && pj.header.hospital_name === 'City Hospital' && pj.header.gross_amount === 100 && pj.line_items.length === 1, 'a page is still read and returned');
+    ok(!['patient_name', 'patient_uhid', 'patient_address', 'patient_age', 'patient_gender', 'patient_hospital_id', 'patient_gstin', 'insurance_info'].some(k => k in pj.header) && !/Ravi Kumar|UH-4471|MG Road|P-77/.test(text(r)), 'a model that returns the name, UHID, address, age, gender, patient ID, GSTIN and policy anyway: the server removes all of them before answering');
+    ok(!/patient_name|patient_uhid|patient_address|patient_age|insurance_info/.test(lastPrompt) && /do not copy any detail that identifies the patient/.test(lastPrompt), 'the prompt sent to Google no longer asks for any of them, and says not to copy them');
+    const promptOfS = (src, name) => { const m = new RegExp('const ' + name + ' ?= ?`([\\s\\S]*?)`;').exec(src); return m && m[1].replace(/\r\n/g, '\n'); };
+    const pageSrc33 = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), srvSrc33 = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    ok(!!promptOfS(pageSrc33, 'EXTRACT_PROMPT') && promptOfS(pageSrc33, 'EXTRACT_PROMPT') === promptOfS(srvSrc33, 'EXTRACT_PROMPT'), 'the bill prompt in the page (own key) and on the server are the same text');
+    const fieldsOf = src => (/const PRIVATE_FIELDS ?= ?(\[[^\]]*\])/.exec(src) || [])[1];
+    ok(!!fieldsOf(pageSrc33) && JSON.stringify(eval(fieldsOf(pageSrc33))) === JSON.stringify(eval(fieldsOf(srvSrc33))), 'the page and the server remove the same personal fields');
 
     console.log('== proxy: upstream failures are sanitised');
     r = await post(P, 'secret');
