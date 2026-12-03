@@ -73,7 +73,7 @@ console.log('== unreadable amounts are counted, not treated as 0');
 
 console.log('== NPPA: conservative-only');
 const N = (item, rate, now) => checks.analyse({ header: {}, line_items: [{ item, quantity: 1, rate, total: rate }] }, now);
-const before = new Date('2026-09-21'), after = new Date('2026-11-16');
+const before = new Date('2026-09-21'), after = new Date('2027-01-16');
 ok(N('Drug eluting stent', 39186.03, before).nppa.length === 0 && N('Drug eluting stent', 39186.03, before).nppaGst.length === 0, 'a stent at exactly the ceiling is never flagged');
 ok(N('Drug eluting stent', 30000, before).nppa.length === 0, 'a stent below the ceiling is never flagged');
 { const r = N('Drug eluting stent', 41000, before); ok(r.nppa.length === 0 && r.nppaGst.length === 1, 'just above the ceiling (within 5%) is only "check GST", not a finding'); }
@@ -82,8 +82,8 @@ ok(N('Drug eluting stent', 30000, before).nppa.length === 0, 'a stent below the 
 ok(N('Hip femoral component', 90000, before).nppa.length === 0, 'a HIP femoral component never gets a knee ceiling');
 ok(N('Bipolar femoral component', 90000, before).nppa.length === 0, 'a bipolar femoral component never gets a knee ceiling');
 ok(N('Knee femoral component', 90000, before).nppa.length === 1, 'a knee femoral component is still checked');
-ok(N('Knee femoral component', 90000, before).nppaStale === false, 'knee ceilings are not marked stale before 15 Nov 2026');
-{ const r = N('Knee femoral component', 90000, after); ok(r.nppa.length === 0 && r.nppaKneeDated === 1, 'after 15 Nov 2026 (no bill date) a knee implant is not compared at all, instead of being flagged against a ceiling that may have lapsed (R18)'); }
+ok(N('Knee femoral component', 90000, before).nppaStale === false, 'knee ceilings are not marked stale before 15 Jan 2027');
+{ const r = N('Knee femoral component', 90000, after); ok(r.nppa.length === 0 && r.nppaKneeDated === 1, 'after 15 Jan 2027 (no bill date) a knee implant is not compared at all, instead of being flagged against a ceiling that may have lapsed (R18)'); }
 ok(N('Drug eluting stent', 45000, after).nppaStale === false, 'stent ceilings (open-ended from 1 Apr 2026) are not marked stale');
 
 console.log('== recon: not compared is not clear');
@@ -153,8 +153,10 @@ ok(D('Drug eluting stent', 45000, '2026-05-10').nppa.length === 1, 'an ISO date 
 ok(D('Drug eluting stent', 45000, null).nppa.length === 1, 'no bill date: the stent is compared as before');
 ok(D('Drug eluting stent', 45000, 'sometime in May').nppa.length === 1, 'an unreadable date is ignored, not guessed');
 ok(D('Knee femoral component', 90000, '10/10/2026', new Date('2027-01-01')).nppaStale === false, 'a knee bill dated inside the validity period is not "stale" just because today is later');
-{ const r = D('Knee femoral component', 90000, '20/11/2026', new Date('2026-09-25')); ok(r.nppa.length === 0 && r.nppaKneeDated === 1, 'a knee bill dated after 15 Nov 2026 is not compared, even if today is earlier (R18)'); }
-{ const r = D('Knee femoral component', 90000, null, new Date('2027-01-01')); ok(r.nppa.length === 0 && r.nppaKneeDated === 1, 'with no bill date, today decides: after 15 Nov 2026 it is not compared (R18)'); }
+{ const r = D('Knee femoral component', 90000, '20/01/2027', new Date('2026-09-25')); ok(r.nppa.length === 0 && r.nppaKneeDated === 1, 'a knee bill dated after 15 Jan 2027 is not compared, even if today is earlier (R18)'); }
+{ const r = D('Knee femoral component', 90000, '20/11/2026', new Date('2026-12-03')); ok(r.nppa.length === 1 && r.nppaKneeDated === 0, 'R34: a knee bill dated 20 Nov 2026 is compared again: NPPA order S.O. 6222(E) extended the ceilings to 15 Jan 2027'); }
+{ const r = D('Knee femoral component', 90000, null, new Date('2027-02-01')); ok(r.nppa.length === 0 && r.nppaKneeDated === 1, 'with no bill date, today decides: after 15 Jan 2027 it is not compared (R18)'); }
+{ const r = D('Knee femoral component', 90000, null, new Date('2026-12-03')); ok(r.nppa.length === 1 && r.nppaKneeDated === 0, 'R34: with no bill date, today (3 Dec 2026) is within the extension, so the knee implant is compared'); }
 ok(D('Drug eluting stent', 45000, '05/05/2027', new Date('2027-05-06')).nppaStale === true, 'a stent bill from after 1 April 2027 asks the user to check for a newer notification');
 ok(D('Drug eluting stent', 45000, '05/05/2026', new Date('2026-09-25')).nppaStale === false, 'a stent bill from May 2026 is not stale');
 ok(checks.billDateRange({ bill_datetime: '01/06/2025 11:13' }) && checks.billDateRange({}) === null, 'the date reader reads DD/MM/YYYY with a time and returns nothing when there is no date');
@@ -262,7 +264,7 @@ for (const item of ['RESOLUTE ONYX STENT', 'STENT XIENCE PRIME', 'KNEE IMPLANT',
 }
 ok(NL('DRUG ELUTING STENT', 1, 45000, 45000).nppa.length === 1 && NL('DES STENT VIA FEMORAL ACCESS', 1, 45000, 45000).nppa.length === 1, 'a coronary drug-eluting stent above the ceiling is still flagged');
 ok(NL('PTCA WITH STENT', 1, 150000, 150000).nppaUnmatched === 0 && NL('BED CHARGES', 1, 100, 100).nppaUnmatched === 0, 'procedure lines and ordinary lines are not counted as unmatched implants');
-{ const r = D('Knee femoral component', 50000, '10/10/2026', new Date('2027-01-01')); ok(r.nppa.length === 1 && r.nppaKneeDated === 0, 'a knee bill dated before 15 Nov 2026 is still compared, whatever today is'); }
+{ const r = D('Knee femoral component', 50000, '10/10/2026', new Date('2027-01-01')); ok(r.nppa.length === 1 && r.nppaKneeDated === 0, 'a knee bill dated before 15 Jan 2027 is still compared, whatever today is'); }
 
 // R21 — rows to check against the paper bill: reading checks, never findings.
 console.log('== R21: reading checks');

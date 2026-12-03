@@ -436,10 +436,11 @@ function parseAmount(v){
 // ceiling x 1.05 is ever reported as a finding; it only asks "does the price
 // include GST?".
 const NPPA_GST_FACTOR=1.05;
-// Knee-implant ceilings were published as valid until 15 Nov 2026
+// Knee-implant ceilings: extended by NPPA order S.O. 6222(E) of 13 Nov 2026 up to
+// 15 Jan 2027 (the previous extension, S.O. 5190(E), ran to 15 Nov 2026), amounts unchanged
 // (02_reference_data/nppa_ceilings.csv). After that the copy asks the user to
 // check for a newer notification instead of relying on the number.
-const NPPA_KNEE_VALID_TO=Date.UTC(2026,10,15,23,59,59);
+const NPPA_KNEE_VALID_TO=Date.UTC(2027,0,15,23,59,59);
 // Stent ceilings: the ones in this table took effect on 1 Apr 2026 (NPPA order
 // S.O. 1587(E), 02_reference_data/nppa_ceilings.csv). A bill dated earlier was
 // priced under an earlier ceiling that this app does not hold a verified
@@ -607,7 +608,7 @@ function analyse(data,now){
     for(const c of NPPA){ if(c.not&&c.not.some(w=>_hasWord(t,w))) continue; const hit=nppaHit(c,t); if(hit){ seen=true;
       const knee=c.item.startsWith('Knee');
       if(knee&&HIP_WORDS.test(t)) break;
-      // The knee-implant ceilings this app has run to 15 Nov 2026. A bill from
+      // The knee-implant ceilings this app has run to 15 Jan 2027. A bill from
       // after that (or with no readable date, once today is after it) is not
       // compared, instead of being flagged against a ceiling that may have
       // lapsed (R18).

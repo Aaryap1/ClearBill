@@ -4,7 +4,7 @@
  *   - IRDAI's list of insurers' grievance officers (GRO, read 9 Oct 2026)
  *   - the Council for Insurance Ombudsmen's office list (OMBUDSMAN)
  * and two dated price rules:
- *   - NPPA's knee-implant ceilings, published as valid until 15 Nov 2026
+ *   - NPPA's knee-implant ceilings, extended up to 15 Jan 2027 (S.O. 6222(E), 13 Nov 2026)
  *   - the stent ceilings, which have been revised each 1 April.
  *
  * For each page it reads every email address on it and compares the set with
